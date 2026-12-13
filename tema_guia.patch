@@ -1,0 +1,430 @@
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/EpgScreen.kt proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/EpgScreen.kt
+--- proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/EpgScreen.kt	2026-12-12 13:51:18.000000000 +0000
++++ proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/EpgScreen.kt	2026-12-13 06:57:52.801586886 +0000
+@@ -500,6 +500,9 @@
+     }
+     LaunchedEffect(searchOpen) { if (searchOpen) { withFrameNanos { }; runCatching { searchFocus.requestFocus() } } }
+ 
++    val guideTheme by vm.guideTheme.collectAsStateWithLifecycle()
++    val guidePalette = guidePaletteFor(guideTheme)
++    CompositionLocalProvider(LocalGuidePalette provides guidePalette) {
+     BoxWithConstraints(
+         modifier
+             .fillMaxSize()
+@@ -623,7 +626,7 @@
+                     }
+                     Box(
+                         Modifier.padding(start = fx(80)).fillMaxWidth().height(56.mpx)
+-                            .background(GuideGridDefaults.RulerFill, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.mpx, bottomStart = 12.mpx)),
++                            .background(guidePalette.rulerFill, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.mpx, bottomStart = 12.mpx)),
+                         contentAlignment = Alignment.CenterStart,
+                     ) {
+                         Text(dayText, style = stageText(24, 700), color = StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.mpx))
+@@ -712,7 +715,7 @@
+                                 }
+                                 .width(2.mpx)
+                                 .fillMaxHeight()
+-                                .guideNowLine(stageAccent.accent),
++                                .guideNowLine(guidePalette.blue),
+                         )
+                     }
+                 }
+@@ -763,6 +766,7 @@
+             )
+         }
+     }
++    }
+ 
+     menuFor?.let { (ch, p) ->
+         val formatTime = tv.own.owntv.ui.format.rememberSystemTimeFormatter()
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/EpgViewModel.kt proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/EpgViewModel.kt
+--- proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/EpgViewModel.kt	2026-12-02 16:37:06.000000000 +0000
++++ proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/EpgViewModel.kt	2026-12-13 01:51:00.181246073 +0000
+@@ -247,6 +247,10 @@
+         .stateIn(viewModelScope, SharingStarted.Eagerly, SectionCustomizations())
+ 
+     /** Global guide shift in minutes; a per-channel override in [custom] wins over it. */
++    /** The guide's colour theme, for the palette the screen paints with. */
++    val guideTheme: StateFlow<SettingsRepository.GuideTheme> =
++        settings.guideTheme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.GuideTheme.DEFAULT)
++
+     private val epgOffset: StateFlow<Int> = settings.epgOffsetMinutes
+         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+ 
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideCore.kt proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideCore.kt
+--- proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideCore.kt	2026-12-12 11:56:00.000000000 +0000
++++ proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideCore.kt	2026-12-13 01:51:48.298606967 +0000
+@@ -88,6 +88,7 @@
+     val density = androidx.compose.ui.platform.LocalDensity.current
+     val measurer = rememberTextMeasurer(cacheSize = 64)
+     val a = tv.own.owntv.ui.theme.stageAccent
++    val pal = LocalGuidePalette.current
+     val px = with(density) { 1.mpx.toPx() }
+     val pxPerMin = with(density) { GuideGridDefaults.PxPerMin.toPx() }
+     val titleStyle = tv.own.owntv.ui.theme.stageText(28, 600).copy(textDirection = TextDirection.Content)
+@@ -161,10 +162,10 @@
+             val fade = 1f
+             val box = androidx.compose.ui.geometry.Rect(x, 0f, x + w, h)
+             if (focused) {
+-                drawRoundRect(GuideGridDefaults.CellFocusFill, Offset(x, 0f), Size(w, h), r)
+-                drawRoundRect(GuideGridDefaults.Blue, Offset(x + px, px), Size(w - 2 * px, h - 2 * px), CornerRadius(r.x - px), style = Stroke(2 * px))
++                drawRoundRect(pal.cellFocusFill, Offset(x, 0f), Size(w, h), r)
++                drawRoundRect(pal.blue, Offset(x + px, px), Size(w - 2 * px, h - 2 * px), CornerRadius(r.x - px), style = Stroke(2 * px))
+             } else {
+-                drawRoundRect(GuideGridDefaults.CellFill, Offset(x, 0f), Size(w, h), r)
++                drawRoundRect(pal.cellFill, Offset(x, 0f), Size(w, h), r)
+             }
+             // Mockup cell: one centred title; "‹" when the programme began before the visible edge,
+             // "›" when it runs past the right one; recording / reminder / catch-up marks at the right.
+@@ -195,12 +196,12 @@
+                 cx += icon + 8 * px
+             }
+             if (hasRec) glyph(OwnTVIcon.REC, recRed, filled = true)
+-            if (hasBell) glyph(OwnTVIcon.BELL, GuideGridDefaults.Blue)
+-            if (hasRew) glyph(OwnTVIcon.REWIND, GuideGridDefaults.Blue)
++            if (hasBell) glyph(OwnTVIcon.BELL, pal.blue)
++            if (hasRew) glyph(OwnTVIcon.REWIND, pal.blue)
+         }
+         // Nothing on anywhere in view: say so, rather than a row that looks broken.
+         if (!drawnAny) {
+-            drawRoundRect(GuideGridDefaults.CellFill, Offset(3 * px, 0f), Size(viewW - 6 * px, h), r)
++            drawRoundRect(pal.cellFill, Offset(3 * px, 0f), Size(viewW - 6 * px, h), r)
+             val label = measurer.measure(emptyText, timeStyle.copy(color = dimColor), maxLines = 1, softWrap = false)
+             drawText(label, topLeft = Offset(17 * px, (h - label.size.height) / 2f))
+         }
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt
+--- proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	2026-12-12 15:05:00.000000000 +0000
++++ proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	2026-12-13 01:51:48.299597149 +0000
+@@ -231,14 +231,17 @@
+     // bottom, with a soft black shadow (0 3 16, 50%) that also darkens the 8 px between the two panels.
+     val isLight = tv.own.owntv.ui.theme.LocalStagePalette.current.isLight
+     val fill = StageColors.Ink.copy(alpha = 0.07f)
+-    val panelTop = if (isLight) fill else Color(0xFF222222)
+-    val panelBottom = if (isLight) fill else Color(0xFF1B1B1B)
++    val pal = LocalGuidePalette.current
++    val panelTop = if (isLight) fill else pal.panelTop
++    val panelBottom = if (isLight) fill else pal.panelBottom
++    val firstTop = if (isLight) fill else pal.firstPanelTop
++    val firstBottom = if (isLight) fill else pal.firstPanelBottom
+     val shadow = tv.own.owntv.ui.theme.stageShadow(0.5f)
+-    val panel: androidx.compose.ui.graphics.drawscope.DrawScope.(Float, Float) -> Unit = { x0, x1 ->
++    val panel: androidx.compose.ui.graphics.drawscope.DrawScope.(Float, Float, Color, Color) -> Unit = { x0, x1, top, bottom ->
+         val r = 8.mpx.toPx()
+         drawBoxShadow(shadow, 16.mpx.toPx(), r, dy = 3.mpx.toPx(), bounds = androidx.compose.ui.geometry.Rect(x0, 0f, x1, size.height))
+         drawRoundRect(
+-            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(panelTop, panelBottom), startY = 0f, endY = size.height),
++            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom), startY = 0f, endY = size.height),
+             topLeft = androidx.compose.ui.geometry.Offset(x0, 0f),
+             size = androidx.compose.ui.geometry.Size(x1 - x0, size.height),
+             cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+@@ -256,7 +259,7 @@
+     ) {
+         Box(
+             Modifier.fillMaxHeight()
+-                .drawBehind { panel(-bleed, size.width) }
++                .drawBehind { panel(-bleed, size.width, firstTop, firstBottom) }
+                 .padding(end = 20.mpx),
+             contentAlignment = Alignment.Center,
+         ) {
+@@ -264,7 +267,7 @@
+         }
+         Row(
+             Modifier.weight(1f).fillMaxHeight()
+-                .drawBehind { panel(0f, size.width + bleed) }
++                .drawBehind { panel(0f, size.width + bleed, panelTop, panelBottom) }
+                 .padding(horizontal = 20.mpx),
+             verticalAlignment = Alignment.CenterVertically,
+         ) {
+@@ -326,7 +329,7 @@
+ ) {
+     // Mockup tile: the heart on the left, the logo centred in the rest, on a dark rounded plate.
+     Row(
+-        modifier.fillMaxHeight().background(GuideGridDefaults.TileFill, RoundedCornerShape(11.mpx)).padding(start = 28.mpx, end = 8.mpx),
++        modifier.fillMaxHeight().background(LocalGuidePalette.current.tileFill, RoundedCornerShape(11.mpx)).padding(start = 28.mpx, end = 8.mpx),
+         verticalAlignment = Alignment.CenterVertically,
+     ) {
+         OwnTVIcon(OwnTVIcon.FAVORITE, if (favorite) StageColors.Text else StageColors.Dim, Modifier.size(26.mpx))
+@@ -338,7 +341,7 @@
+ 
+ /** The mockup's now-line: a plain 2 px blue rule over the rows. */
+ internal fun Modifier.guideNowLine(accent: Color): Modifier = drawBehind {
+-    drawRect(GuideGridDefaults.Blue)
++    drawRect(accent)
+ }
+ 
+ // ---------------------------------------------------------------------------------------------
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideTheme.kt proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideTheme.kt
+--- proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideTheme.kt	1970-01-01 00:00:00.000000000 +0000
++++ proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/epg/GuideTheme.kt	2026-12-13 01:51:48.297914075 +0000
+@@ -0,0 +1,66 @@
++package tv.own.owntv.features.epg
++
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.ui.graphics.Color
++import tv.own.owntv.core.settings.SettingsRepository.GuideTheme
++
++/**
++ * The colours the TV guide paints with. One palette per [GuideTheme]; the screen provides the chosen one
++ * through [LocalGuidePalette] and every guide piece (cells, channel tile, ruler, header panels, now-line)
++ * reads it from there instead of holding its own colours.
++ */
++@Immutable
++internal data class GuidePalette(
++    /** The now-line, the focused cell's border and the little marks (reminder, catch-up). */
++    val blue: Color,
++    val cellFill: Color,
++    val cellFocusFill: Color,
++    val tileFill: Color,
++    val rulerFill: Color,
++    /** The hairline between rows. */
++    val rule: Color,
++    /** The header's first panel (the day and time), top to bottom. */
++    val firstPanelTop: Color,
++    val firstPanelBottom: Color,
++    /** The header's second panel (the time range and rating), top to bottom. */
++    val panelTop: Color,
++    val panelBottom: Color,
++)
++
++internal object GuidePalettes {
++    /** The look the app ships with. */
++    val Default = GuidePalette(
++        blue = GuideGridDefaults.Blue,
++        cellFill = GuideGridDefaults.CellFill,
++        cellFocusFill = GuideGridDefaults.CellFocusFill,
++        tileFill = GuideGridDefaults.TileFill,
++        rulerFill = GuideGridDefaults.RulerFill,
++        rule = GuideGridDefaults.Rule,
++        firstPanelTop = Color(0xFF222222),
++        firstPanelBottom = Color(0xFF1B1B1B),
++        panelTop = Color(0xFF222222),
++        panelBottom = Color(0xFF1B1B1B),
++    )
++
++    /** The colours measured on the original mockup: cooler greys, a blue focus and a lighter selected cell. */
++    val Mockup = GuidePalette(
++        blue = Color(0xFF3B90DC),
++        cellFill = Color(0xFF17161A),
++        cellFocusFill = Color(0xFF242329),
++        tileFill = Color(0xFF26272B),
++        rulerFill = Color(0xFF28292E),
++        rule = GuideGridDefaults.Rule,
++        firstPanelTop = Color(0xFF131416),
++        firstPanelBottom = Color(0xFF131315),
++        panelTop = Color(0xFF27262C),
++        panelBottom = Color(0xFF252329),
++    )
++}
++
++internal fun guidePaletteFor(theme: GuideTheme): GuidePalette = when (theme) {
++    GuideTheme.DEFAULT -> GuidePalettes.Default
++    GuideTheme.MOCKUP -> GuidePalettes.Mockup
++}
++
++internal val LocalGuidePalette = staticCompositionLocalOf { GuidePalettes.Default }
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt
+--- proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	2026-12-10 22:49:02.000000000 +0000
++++ proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	2026-12-13 06:58:14.969755154 +0000
+@@ -18,6 +18,7 @@
+     "quick_check_update" to R.string.settings_line_when_app_opens,
+     "epg_offset" to R.string.settings_line_epg_offset,
+     "reminders" to R.string.settings_line_reminders,
++    "guide_theme" to R.string.settings_line_guide_theme,
+     "reminder_lead" to R.string.settings_line_reminder_lead,
+     "guide_days" to R.string.settings_line_guide_days,
+     "catchup" to R.string.settings_line_catchup,
+@@ -119,6 +120,7 @@
+     "tab_EPG" to R.string.settings_help_epg_sources,
+     "epg_offset" to R.string.settings_epg_offset_root_description,
+     "reminders" to R.string.settings_reminders_description,
++    "guide_theme" to R.string.settings_guide_theme_description,
+     "reminder_lead" to R.string.settings_reminder_lead_description,
+     "guide_days" to R.string.settings_help_guide_days,
+     "catchup" to R.string.settings_help_catchup_timezone,
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/settings/SettingsViewModel.kt proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/settings/SettingsViewModel.kt
+--- proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/settings/SettingsViewModel.kt	2026-12-02 16:37:06.000000000 +0000
++++ proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/settings/SettingsViewModel.kt	2026-12-13 01:51:00.180679277 +0000
+@@ -867,6 +867,11 @@
+     fun setNavStyle(style: tv.own.owntv.core.settings.SettingsRepository.NavStyle) {
+         viewModelScope.launch { settings.setNavStyle(style) }
+     }
++    val guideTheme: StateFlow<tv.own.owntv.core.settings.SettingsRepository.GuideTheme> =
++        settings.guideTheme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), tv.own.owntv.core.settings.SettingsRepository.GuideTheme.DEFAULT)
++    fun setGuideTheme(theme: tv.own.owntv.core.settings.SettingsRepository.GuideTheme) {
++        viewModelScope.launch { settings.setGuideTheme(theme) }
++    }
+     val navSize: StateFlow<tv.own.owntv.core.settings.SettingsRepository.NavSize> =
+         settings.navSize.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), tv.own.owntv.core.settings.SettingsRepository.NavSize.COMPACT)
+     fun setNavSize(size: tv.own.owntv.core.settings.SettingsRepository.NavSize) {
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt
+--- proj3_orig/OwnTV-main/app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	2026-12-12 03:16:26.000000000 +0000
++++ proj3/OwnTV-main/app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	2026-12-13 06:58:14.968043302 +0000
+@@ -881,6 +881,7 @@
+             liveLayoutSearchEntry(settingsVm) { saveScroll(); dialogReturn = searchFieldFocus; showLiveLayout = true },
+             SettingsSearchEntry(stringResource(R.string.settings_group_layout), stringResource(R.string.settings_live_opens_in), stringResource(R.string.settings_search_keywords_live_opens_in), OwnTVIcon.LIVE_TV, TileTone.PRIMARY) { saveScroll(); dialogReturn = searchFieldFocus; stageSettings.open = StageSettingsDialog.LIVE_OPENS_IN },
+             SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_reminders), stringResource(R.string.settings_search_keywords_reminders), OwnTVIcon.BELL, TileTone.SECONDARY) { saveScroll(); dialogReturn = searchFieldFocus; stageSettings.open = StageSettingsDialog.REMINDERS },
++            SettingsSearchEntry(stringResource(R.string.settings_group_sources), stringResource(R.string.settings_guide_theme), stringResource(R.string.settings_search_keywords_guide_theme), OwnTVIcon.EPG, TileTone.SECONDARY) { saveScroll(); dialogReturn = searchFieldFocus; stageSettings.open = StageSettingsDialog.GUIDE_THEME },
+             SettingsSearchEntry(stringResource(R.string.settings_group_layout), stringResource(R.string.settings_ch_paging), stringResource(R.string.settings_search_keywords_ch), OwnTVIcon.CH_NAV, TileTone.PRIMARY,
+                 chip = if (chNavEnabled) stringResource(R.string.common_on) else stringResource(R.string.common_off), chipTone = if (chNavEnabled) TileTone.PRIMARY else TileTone.SECONDARY) { open(SettingsTab.CH_NAV) },
+             SettingsSearchEntry(stringResource(R.string.settings_group_layout), stringResource(R.string.settings_panel_width), stringResource(R.string.settings_search_keywords_panel_width), OwnTVIcon.PANEL_WIDTH, TileTone.PRIMARY,
+@@ -1466,7 +1467,7 @@
+     )
+ }
+ 
+-private enum class StageSettingsDialog { LIVE_OPENS_IN, REMINDERS, REMINDER_LEAD }
++private enum class StageSettingsDialog { LIVE_OPENS_IN, REMINDERS, REMINDER_LEAD, GUIDE_THEME }
+ 
+ /** Which Stage picker is open, and each row's focus to come back to. */
+ @androidx.compose.runtime.Stable
+@@ -1487,9 +1488,11 @@
+ private fun stageGuideRows(settingsVm: SettingsViewModel, state: StageSettingsState, onOpen: (FocusRequester) -> Unit): List<RootRow> {
+     val r = state.focus.getValue(StageSettingsDialog.REMINDERS)
+     val l = state.focus.getValue(StageSettingsDialog.REMINDER_LEAD)
++    val t = state.focus.getValue(StageSettingsDialog.GUIDE_THEME)
+     return listOf(
+         remindersRootRow(settingsVm, r) { onOpen(r); state.open = StageSettingsDialog.REMINDERS },
+         reminderLeadRootRow(settingsVm, l) { onOpen(l); state.open = StageSettingsDialog.REMINDER_LEAD },
++        guideThemeRootRow(settingsVm, t) { onOpen(t); state.open = StageSettingsDialog.GUIDE_THEME },
+     )
+ }
+ 
+@@ -1500,6 +1503,7 @@
+         StageSettingsDialog.LIVE_OPENS_IN -> LiveOpensInDialog(settingsVm, close)
+         StageSettingsDialog.REMINDERS -> RemindersDialog(settingsVm, close)
+         StageSettingsDialog.REMINDER_LEAD -> ReminderLeadDialog(settingsVm, close)
++        StageSettingsDialog.GUIDE_THEME -> GuideThemeDialog(settingsVm, close)
+         null -> Unit
+     }
+ }
+@@ -1534,6 +1538,37 @@
+         onDismiss = onClose,
+     )
+ }
++
++/** The guide block's Guide theme: the colours the app ships with, or the original mockup's. */
++@Composable
++private fun guideThemeRootRow(settingsVm: SettingsViewModel, focus: FocusRequester, onClick: () -> Unit): RootRow {
++    val theme by settingsVm.guideTheme.collectAsStateWithLifecycle()
++    return RootRow(
++        "guide_theme", TileTone.SECONDARY, OwnTVIcon.EPG,
++        title = stringResource(R.string.settings_guide_theme),
++        desc = stringResource(R.string.settings_guide_theme_description),
++        chip = stringResource(guideThemeLabelRes(theme)),
++        chipTone = TileTone.SECONDARY,
++        focus = focus,
++        onClick = onClick,
++    )
++}
++
++private fun guideThemeLabelRes(theme: tv.own.owntv.core.settings.SettingsRepository.GuideTheme): Int =
++    if (theme == tv.own.owntv.core.settings.SettingsRepository.GuideTheme.MOCKUP) R.string.settings_guide_theme_mockup else R.string.settings_guide_theme_default
++
++@Composable
++private fun GuideThemeDialog(settingsVm: SettingsViewModel, onClose: () -> Unit) {
++    val current by settingsVm.guideTheme.collectAsStateWithLifecycle()
++    tv.own.owntv.features.settings.PickerDialog(
++        title = stringResource(R.string.settings_guide_theme),
++        subtitle = stringResource(R.string.settings_guide_theme_description),
++        options = tv.own.owntv.core.settings.SettingsRepository.GuideTheme.entries.map { it.name to stringResource(guideThemeLabelRes(it)) },
++        selected = current.name,
++        onSelect = { settingsVm.setGuideTheme(tv.own.owntv.core.settings.SettingsRepository.GuideTheme.valueOf(it)); onClose() },
++        onDismiss = onClose,
++    )
++}
+ 
+ /** The guide block's Programme reminders: Ask to switch · Switch · Notify only. */
+ @Composable
+diff -ruN -x __pycache__ proj3_orig/OwnTV-main/tools/i18n/safe_literals.txt proj3/OwnTV-main/tools/i18n/safe_literals.txt
+--- proj3_orig/OwnTV-main/tools/i18n/safe_literals.txt	2026-12-12 12:43:12.000000000 +0000
++++ proj3/OwnTV-main/tools/i18n/safe_literals.txt	2026-12-13 06:58:31.585993603 +0000
+@@ -250,6 +250,7 @@
+ 1	technical	app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	focus_highlight
+ 3	technical	app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	fonts
+ 2	technical	app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	guide_days
++2	technical	app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	guide_theme
+ 1	technical	app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	live_layout
+ 2	technical	app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	live_opens_in
+ 1	technical	app/src/main/java/tv/own/owntv/features/settings/SettingsHelpTable.kt	navigation
+@@ -503,6 +504,7 @@
+ 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	group_sources
+ 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	group_watching
+ 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	guide_days
++1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	guide_theme
+ 1	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	https://
+ 2	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	jpeg
+ 2	technical	app/src/main/java/tv/own/owntv/features/shell/components/SettingsScreen.kt	jpg
+diff -ruN -x __pycache__ proj3_orig/OwnTV_Core-main/core/src/main/java/tv/own/owntv/core/settings/SettingsRepository.kt proj3/OwnTV_Core-main/core/src/main/java/tv/own/owntv/core/settings/SettingsRepository.kt
+--- proj3_orig/OwnTV_Core-main/core/src/main/java/tv/own/owntv/core/settings/SettingsRepository.kt	2026-12-06 02:09:18.000000000 +0000
++++ proj3/OwnTV_Core-main/core/src/main/java/tv/own/owntv/core/settings/SettingsRepository.kt	2026-12-13 01:51:00.179668586 +0000
+@@ -606,6 +606,8 @@
+         // Stage navigation (TV): where the rail sits (NavStyle.name), what it shows (NavSize.name), its
+         // length (NavLength.name), and how long the floating rail waits before hiding.
+         val NAV_STYLE = stringPreferencesKey("nav_style")
++        // The TV guide's colour theme (GuideTheme.name).
++        val GUIDE_THEME = stringPreferencesKey("guide_theme")
+         val NAV_SIZE = stringPreferencesKey("nav_size")
+         val NAV_LENGTH = stringPreferencesKey("nav_length")
+         val NAV_HIDE_AFTER_MS = intPreferencesKey("nav_hide_after_ms")
+@@ -1337,6 +1339,9 @@
+      */
+     enum class NavStyle { FLOATING, DOCKED }
+ 
++    /** The TV guide's colours: DEFAULT is the look the app ships with, MOCKUP the colours of the original mockup. */
++    enum class GuideTheme { DEFAULT, MOCKUP }
++
+     /** What the rail shows: icons only, + names, + counts, + a details line under each name. */
+     enum class NavSize { COMPACT, NORMAL, WIDE, EXTRA_WIDE }
+ 
+@@ -1357,6 +1362,14 @@
+         context.dataStore.edit { it[Keys.NAV_STYLE] = style.name }
+     }
+ 
++    val guideTheme: Flow<GuideTheme> = prefsFlow { prefs ->
++        prefs[Keys.GUIDE_THEME]?.let { runCatching { GuideTheme.valueOf(it) }.getOrNull() } ?: GuideTheme.DEFAULT
++    }
++
++    suspend fun setGuideTheme(theme: GuideTheme) {
++        context.dataStore.edit { it[Keys.GUIDE_THEME] = theme.name }
++    }
++
+     val navSize: Flow<NavSize> = prefsFlow { prefs ->
+         prefs[Keys.NAV_SIZE]?.let { runCatching { NavSize.valueOf(it) }.getOrNull() } ?: NavSize.COMPACT
+     }
+@@ -3360,6 +3373,8 @@
+             Keys.NAV_MENU_MODE,
+             // Stage navigation style, size and length (the hide delay is an int key).
+             Keys.NAV_STYLE, Keys.NAV_SIZE, Keys.NAV_LENGTH, Keys.NAV_WIDEN,
++            // The TV guide's colour theme.
++            Keys.GUIDE_THEME,
+             // The chosen icon colour. After a restore the app compares it with the applied icon and offers a restart.
+             Keys.APP_ICON,
+             // Docked mini-player position rides with settings backup (size is an int key, see backupIntKeys).
+diff -ruN -x __pycache__ proj3_orig/OwnTV_Core-main/core/src/main/res/values/strings_settings.xml proj3/OwnTV_Core-main/core/src/main/res/values/strings_settings.xml
+--- proj3_orig/OwnTV_Core-main/core/src/main/res/values/strings_settings.xml	2026-12-12 03:16:26.000000000 +0000
++++ proj3/OwnTV_Core-main/core/src/main/res/values/strings_settings.xml	2026-12-13 06:58:14.975845189 +0000
+@@ -3452,4 +3452,10 @@
+     <string name="settings_theintrodb_root_description">Skip intro, recap and credits</string>
+     <!-- Translators: Note under the TheIntroDB logo and in the Check TheIntroDB result. theintrodb.org is a web address: keep it. -->
+     <string name="settings_theintrodb_contribute">TheIntroDB doesn’t have every film and series: its times are added by viewers. If one is missing, you can add it yourself — sign in at theintrodb.org and submit the times, and everyone watching it gets the skip button.</string>
++    <string name="settings_guide_theme">Guide theme</string>
++    <string name="settings_guide_theme_description">The colours of the TV guide: the app\'s own, or the original mockup\'s.</string>
++    <string name="settings_guide_theme_default">Default</string>
++    <string name="settings_guide_theme_mockup">Mockup</string>
++    <string name="settings_search_keywords_guide_theme">guide theme colour color palette look style mockup epg</string>
++    <string name="settings_line_guide_theme">The colours the TV guide is drawn with</string>
+ </resources>
+diff -ruN -x __pycache__ proj3_orig/OwnTV_Core-main/core/src/main/res/values-es/strings_settings.xml proj3/OwnTV_Core-main/core/src/main/res/values-es/strings_settings.xml
+--- proj3_orig/OwnTV_Core-main/core/src/main/res/values-es/strings_settings.xml	2026-12-02 16:43:34.000000000 +0000
++++ proj3/OwnTV_Core-main/core/src/main/res/values-es/strings_settings.xml	2026-12-13 06:58:15.074163211 +0000
+@@ -1862,4 +1862,10 @@
+     <string name="settings_theintrodb">TheIntroDB</string>
+     <string name="settings_theintrodb_root_description">Saltar intro, resumen y créditos</string>
+     <string name="settings_theintrodb_contribute">TheIntroDB no tiene todas las películas y series: los tiempos los añaden los espectadores. Si falta alguno, puedes añadirlo tú: inicia sesión en theintrodb.org y envía los tiempos, y todos tendrán el botón Saltar.</string>
++    <string name="settings_guide_theme">Tema de la guía</string>
++    <string name="settings_guide_theme_description">Los colores de la guía de TV: los de la app o los del mockup original.</string>
++    <string name="settings_guide_theme_default">Predeterminado</string>
++    <string name="settings_guide_theme_mockup">Mockup</string>
++    <string name="settings_search_keywords_guide_theme">tema guía color colores paleta aspecto estilo mockup epg</string>
++    <string name="settings_line_guide_theme">Los colores con los que se dibuja la guía de TV</string>
+ </resources>
